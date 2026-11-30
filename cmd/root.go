@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"errors"
@@ -56,49 +55,25 @@ func initConfig() {
 	} else {
 		// Find home directory.
 		home, err := os.UserHomeDir()
-		if err != nil {
-			log.Fatal(err)
-		}
-		packaged_dir := filepath.Join(home, ".packaged")
-
-		exists, err := dirExists(packaged_dir)
-		if err != nil {
-		fmt.Println("Error checking path:", err)
-		return
-		}
-
-		if exists {
-		fmt.Println("Directory exists")
-		} else {
-		fmt.Println("Directory does not exist (or is a file)")
-		}
-
-
 		cobra.CheckErr(err)
 
-		viper.AddConfigPath(packaged_dir)
+		packagedDir := filepath.Join(home, ".packaged")
+		viper.AddConfigPath(packagedDir)
 		viper.SetConfigType("json")
 		viper.SetConfigName("config")
 	}
 
-	viper.AutomaticEnv() // read in environment variables that match
+	viper.SetEnvPrefix("PACKAGED_CONFIG")
+	viper.AutomaticEnv()
 
-	// If a config file is found, read it in.
-	if err := viper.ReadInConfig(); err == nil {
-		fmt.Fprintln(os.Stderr, "Using config file:", viper.ConfigFileUsed())
+	if err := viper.ReadInConfig(); err != nil {
+		var notFound viper.ConfigFileNotFoundError
+		// Only ignore "not found" if the user didn't explicitly pass --config
+		if cfgFile == "" && errors.As(err, &notFound) {
+			return
+		}
+		cobra.CheckErr(fmt.Errorf("failed to read config: %w", err))
 	}
 
-}
-
-// Utilities
-
-func dirExists(path string) (bool, error) {
-	info, err := os.Stat(path)
-	if err == nil {
-		return info.IsDir(), nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, err
+	fmt.Fprintln(os.Stderr, "Using config file:", viper.ConfigFileUsed())
 }
