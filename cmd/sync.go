@@ -31,6 +31,42 @@ type KubernetesConfig struct {
 	Deployments []string `mapstructure:"deployment"`
 }
 
+type packageManager string
+
+const (
+	pkgMgrDpkg packageManager = "dpkg"
+	pkgMgrApk  packageManager = "apk"
+	pkgMgrRpm  packageManager = "rpm"
+)
+
+// detectPackageManager probes the container once to determine which package manager is available.
+func detectPackageManager(
+	ctx context.Context,
+	restCfg *rest.Config,
+	clientset *kubernetes.Clientset,
+	namespace, podName, containerName string,
+) (packageManager, error) {
+	probe := []string{
+		"sh", "-c",
+		`if command -v dpkg-query >/dev/null 2>&1; then echo dpkg;
+		 elif command -v apk >/dev/null 2>&1; then echo apk;
+		 elif command -v rpm >/dev/null 2>&1; then echo rpm;
+		 else echo unknown; fi`,
+	}
+
+	out, err := execInContainer(ctx, restCfg, clientset, namespace, podName, containerName, probe)
+	if err != nil {
+		return "", fmt.Errorf("failed to probe package manager: %w", err)
+	}
+
+	switch pm := packageManager(strings.TrimSpace(out)); pm {
+	case pkgMgrDpkg, pkgMgrApk, pkgMgrRpm:
+		return pm, nil
+	default:
+		return "", fmt.Errorf("unsupported or missing package manager in container")
+	}
+}
+
 var syncCmd = &cobra.Command{
 	Use:     "sync",
 	Short:   "Sync packages across containers",
@@ -82,13 +118,19 @@ func runSync(cmd *cobra.Command, args []string) error {
 
 		for _, pod := range pods {
 			for _, container := range pod.Spec.Containers {
+				pm, err := detectPackageManager(ctx, restCfg, clientset, ns, pod.Name, container.Name)
+				if err != nil {
+					fmt.Fprintf(out, "  [SKIP] %s/%s: %v\n", pod.Name, container.Name, err)
+					continue
+				}
+
 				for pkg, expectedVersion := range cfg.Packages {
-					actual, err := verifyPackageVersion(ctx, restCfg, clientset, ns, pod.Name, container.Name, pkg, expectedVersion)
+					actual, err := verifyPackageVersion(ctx, restCfg, clientset, ns, pod.Name, container.Name, pm, pkg, expectedVersion)
 					if err != nil {
-						fmt.Fprintf(out, "  [FAIL] %s/%s: %s -> %v\n", pod.Name, container.Name, pkg, err)
+						fmt.Fprintf(out, "  [FAIL] %s/%s (%s): %s -> %v\n", pod.Name, container.Name, pm, pkg, err)
 						continue
 					}
-					fmt.Fprintf(out, "  [OK]   %s/%s: %s == %s\n", pod.Name, container.Name, pkg, actual)
+					fmt.Fprintf(out, "  [OK]   %s/%s (%s): %s == %s\n", pod.Name, container.Name, pm, pkg, actual)
 				}
 			}
 		}
@@ -141,19 +183,31 @@ func getDeploymentPods(ctx context.Context, clientset *kubernetes.Clientset, nam
 	return podList.Items, nil
 }
 
-// verifyPackageVersion runs a package-query command inside a container and compares the result.
+// verifyPackageVersion checks which base image is present, then checks for which packagemanager
+// to use and runs a package-query command inside a container and compares the result.
 func verifyPackageVersion(
 	ctx context.Context,
 	restCfg *rest.Config,
 	clientset *kubernetes.Clientset,
-	namespace, podName, containerName, pkg, expectedVersion string,
+	namespace, podName, containerName string,
+	pm packageManager,
+	pkg, expectedVersion string,
 ) (string, error) {
 	if expectedVersion == "" {
 		return "", fmt.Errorf("no expected version specified")
 	}
 
-	// Default command assumes Debian/Ubuntu (dpkg). Swap as needed for your base images.
-	command := []string{"dpkg-query", "-W", "-f=${Version}", pkg}
+	var command []string
+	switch pm {
+	case pkgMgrDpkg:
+		command = []string{"dpkg-query", "-W", "-f=${Version}", pkg}
+	case pkgMgrApk:
+		command = []string{"apk", "info", "-v", "-e", pkg}
+	case pkgMgrRpm:
+		command = []string{"rpm", "-q", "--qf", "%{VERSION}", pkg}
+	default:
+		return "", fmt.Errorf("unsupported package manager %q", pm)
+	}
 
 	actual, err := execInContainer(ctx, restCfg, clientset, namespace, podName, containerName, command)
 	if err != nil {
@@ -161,6 +215,11 @@ func verifyPackageVersion(
 	}
 
 	actual = strings.TrimSpace(actual)
+	if pm == pkgMgrApk {
+		// apk info -v -e outputs "<pkg>-<version>" (e.g., "curl-8.5.0-r0")
+		actual = strings.TrimPrefix(actual, pkg+"-")
+	}
+
 	if actual != expectedVersion {
 		return actual, fmt.Errorf("version mismatch (got %q, want %q)", actual, expectedVersion)
 	}
