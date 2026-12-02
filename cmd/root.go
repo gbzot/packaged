@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -11,10 +10,12 @@ import (
 
 var cfgFile string
 var Version = "1.0.0"
+const defaultConfigDir = "/etc/packaged"
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:   "packaged",
+	SilenceUsage: true,
 	Short: "like etcd, but for packages",
 	Long: `packaged makes sure that all of your containers within a deployment in Kubernetes are running consistent package versions.
 Like etcd, this is achieved by an implementation of the RCA (Raft Consensus Algorithm).
@@ -42,7 +43,7 @@ func init() {
 	// Cobra supports persistent flags, which, if defined here,
 	// will be global for your application.
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file ($HOME/.packaged/config.json)")
+	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (/root/.packaged/config.json)")
 
 	// Cobra also supports local flags, which will only run
 	// when this action is called directly.
@@ -52,15 +53,9 @@ func init() {
 // initConfig reads in config file and ENV variables if set.
 func initConfig() {
 	if cfgFile != "" {
-		// Use config file from the flag.
 		viper.SetConfigFile(cfgFile)
 	} else {
-		// Find home directory.
-		home, err := os.UserHomeDir()
-		cobra.CheckErr(err)
-
-		packagedDir := filepath.Join(home, ".packaged")
-		viper.AddConfigPath(packagedDir)
+		viper.AddConfigPath(defaultConfigDir)
 		viper.SetConfigType("json")
 		viper.SetConfigName("config")
 	}
@@ -70,7 +65,6 @@ func initConfig() {
 
 	if err := viper.ReadInConfig(); err != nil {
 		var notFound viper.ConfigFileNotFoundError
-		// Only ignore "not found" if the user didn't explicitly pass --config
 		if cfgFile == "" && errors.As(err, &notFound) {
 			return
 		}
