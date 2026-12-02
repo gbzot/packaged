@@ -23,15 +23,15 @@ import (
 )
 
 type Config struct {
-	Kubernetes KubernetesConfig  `mapstructure:"kubernetes"`
-	Packages   map[string]string `mapstructure:"packages"`
+	Kubernetes KubernetesConfig  `json:"kubernetes" mapstructure:"kubernetes"`
+	Packages   map[string]string `json:"packages" mapstructure:"packages"`
 }
 
 type KubernetesConfig struct {
-	Kubeconfig  string   `mapstructure:"kubeconfig"`
-	Cluster     string   `mapstructure:"cluster"`
-	Namespace   string   `mapstructure:"namespace"`
-	Deployments []string `mapstructure:"deployment"`
+	Kubeconfig  string   `json:"Kubeconfig" mapstructure:"kubeconfig"`
+	Cluster     string   `json:"Cluster" mapstructure:"cluster"`
+	Namespace   string   `json:"Namespace" mapstructure:"namespace"`
+	Deployments []string `json:"Deployments" mapstructure:"deployments"`
 }
 
 type packageManager string
