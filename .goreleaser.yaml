@@ -1,0 +1,59 @@
+version: 2
+
+project_name: packaged
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: packaged
+    main: .
+    binary: packaged
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/gbzot/packaged/cmd.Version={{.Version}}
+
+nfpms:
+  - id: packaged-rpm
+    package_name: packaged
+    vendor: packaged
+    maintainer: Gabriel Bazzotti <gabriel.bazzotti@suse.com>
+    description: Keep Kubernetes container package versions consistent.
+    license: GPLv3
+    formats:
+      - rpm
+    bindir: /usr/bin
+    contents:
+      - src: packaging/config.json
+        dst: /etc/packaged/config.json
+        type: config|noreplace
+        file_info:
+          mode: 0644
+      - src: packaging/packaged.service
+        dst: /usr/lib/systemd/system/packaged.service
+        file_info:
+          mode: 0644
+      - src: packaging/packaged.timer
+        dst: /usr/lib/systemd/system/packaged.timer
+        file_info:
+          mode: 0644
+    scripts:
+      postinstall: packaging/scripts/postinstall.sh
+      preremove: packaging/scripts/preremove.sh
+
+checksum:
+  name_template: "checksums.txt"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

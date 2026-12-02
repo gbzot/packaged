@@ -1,0 +1,4 @@
+4ec0fd0dc60b8653ae66c6f7f0b81e8be15e92f1c62c572c20f1e2972dea4c81  packaged_0.0.0-SNAPSHOT-472c160_linux_amd64.rpm
+af6d32090384002f7767c9a7318737b0d8db10847756bae8641f865a30898cfc  packaged_0.0.0-SNAPSHOT-472c160_linux_amd64.tar.gz
+2e866ca7cddb447a2012b5c1f819f22b80f23c7982fec66ca6bb91f3bccab187  packaged_0.0.0-SNAPSHOT-472c160_linux_arm64.rpm
+ee8f30764b3a4e64539b2a3c7b553463f52dd748af100916820f2dda7dde6968  packaged_0.0.0-SNAPSHOT-472c160_linux_arm64.tar.gz

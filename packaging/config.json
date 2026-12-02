@@ -1,0 +1,9 @@
+{
+    "Kubernetes": {
+        "Kubeconfig": "/etc/packaged/kubeconfig.yaml",
+        "Cluster": "",
+        "Namespace": "default",
+        "Deployments": []
+    },
+    "Packages": {}
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Packaged Kubernetes container package sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/packaged sync --config /etc/packaged/config.json
+StandardOutput=append:/var/log/packaged.log
+StandardError=append:/var/log/packaged.log
