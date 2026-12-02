@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"io"
 
 	"github.com/spf13/cobra"
 )
@@ -13,6 +14,7 @@ import (
 const (
 	systemdSystemDir = "/etc/systemd/system"
 	systemLogPath    = "/var/log/packaged.log"
+	installedBinPath = "/usr/bin/packaged"
 )
 
 var initCmd = &cobra.Command{
@@ -32,15 +34,15 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	out := cmd.OutOrStdout()
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolve home directory: %w", err)
-	}
-
-	packagedDir := filepath.Join(home, ".packaged")
+	packagedDir := defaultConfigDir
 	if err := os.MkdirAll(packagedDir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", packagedDir, err)
 	}
+
+	if err := installBinary(); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "[INSTALLED] %s\n", installedBinPath)
 
 	//Create default config.json if it does not exist
 	configPath := filepath.Join(packagedDir, "config.json")
@@ -69,16 +71,6 @@ func runInit(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(out, "[EXISTS]  %s\n", configPath)
 	}
 
-	//Resolve absolute path to the current packaged binary
-	execPath, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("resolve executable path: %w", err)
-	}
-	execPath, err = filepath.EvalSymlinks(execPath)
-	if err != nil {
-		return fmt.Errorf("eval symlinks for executable: %w", err)
-	}
-
 	//Capture KUBECONFIG if set, since systemd does not load shell profiles
 	envLine := ""
 	if kubeconfig, ok := os.LookupEnv("KUBECONFIG"); ok && kubeconfig != "" {
@@ -86,7 +78,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	}
 
 
-	servicePath := filepath.Join(systemdSystemDir, "packaged.service")
+servicePath := filepath.Join(systemdSystemDir, "packaged.service")
 	serviceContent := fmt.Sprintf(`[Unit]
 Description=Packaged Kubernetes container package sync
 After=network-online.target
@@ -97,7 +89,7 @@ Type=oneshot
 %sExecStart=%s sync --config %s
 StandardOutput=append:%s
 StandardError=append:%s
-`, envLine, execPath, configPath, systemLogPath, systemLogPath)
+`, envLine, installedBinPath, configPath, systemLogPath, systemLogPath)
 
 	if err := os.WriteFile(servicePath, []byte(serviceContent), 0o644); err != nil {
 		return fmt.Errorf("write service file: %w", err)
@@ -123,9 +115,57 @@ WantedBy=timers.target
 	fmt.Fprintf(out, "[CREATED] %s\n", timerPath)
 
 	fmt.Fprintf(out, "\nLogs will be written to: %s\n", systemLogPath)
+	fmt.Fprintf(out, "You can now edit the configuration file (%s) with your credentials and packages\n", configPath)
 	fmt.Fprintf(out, "Enable and start the timer with:\n")
 	fmt.Fprintf(out, "  sudo systemctl daemon-reload\n")
 	fmt.Fprintf(out, "  sudo systemctl enable --now packaged.timer\n")
+
+	return nil
+}
+
+// installBinary copies the current executable to installedBinPath with 0755 permissions.
+// Copying (rather than renaming) ensures SELinux applies the proper bin_t context on Fedora.
+func installBinary() error {
+	srcPath, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve executable path: %w", err)
+	}
+	srcPath, err = filepath.EvalSymlinks(srcPath)
+	if err != nil {
+		return fmt.Errorf("eval symlinks: %w", err)
+	}
+
+	if srcPath == installedBinPath {
+		return nil
+	}
+
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return fmt.Errorf("open source binary: %w", err)
+	}
+	defer src.Close()
+
+	// Write to a temp file in the destination directory first, then rename for atomic replacement
+	tmpPath := installedBinPath + ".tmp"
+	dst, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return fmt.Errorf("create temp binary: %w", err)
+	}
+
+	if _, err := io.Copy(dst, src); err != nil {
+		dst.Close()
+		os.Remove(tmpPath)
+		return fmt.Errorf("copy binary: %w", err)
+	}
+	if err := dst.Close(); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("close temp binary: %w", err)
+	}
+
+	if err := os.Rename(tmpPath, installedBinPath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("install binary to %s: %w", installedBinPath, err)
+	}
 
 	return nil
 }
