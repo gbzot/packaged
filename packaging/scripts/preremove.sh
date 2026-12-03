@@ -1,4 +1,6 @@
 #!/bin/sh
-if [ "$1" -eq 0 ]; then
-    systemctl disable --now packaged.timer >/dev/null 2>&1 || true
-fi
+case "$1" in
+    0|remove|purge)
+        systemctl disable --now packaged.timer >/dev/null 2>&1 || true
+        ;;
+esac

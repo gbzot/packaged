@@ -29,6 +29,7 @@ nfpms:
     license: GPLv3
     formats:
       - rpm
+      - deb
     bindir: /usr/bin
     contents:
       - src: packaging/config.json
