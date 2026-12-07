@@ -18,7 +18,6 @@ var rootCmd = &cobra.Command{
 	SilenceUsage: true,
 	Short: "like etcd, but for packages",
 	Long: `packaged makes sure that all of your containers within a deployment in Kubernetes are running consistent package versions.
-Like etcd, this is achieved by an implementation of the RCA (Raft Consensus Algorithm).
 
 Everything is controlled by a singular configuration file located in $HOME/.packaged/config.json`,
 	Version: Version,
