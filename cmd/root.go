@@ -23,7 +23,7 @@ Everything is controlled by a singular configuration file located in $HOME/.pack
 	Version: Version,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
-	//Run: func(cmd *cobra.Command, args []string) { },
+	//Run: func(cmd *cobra.Command, args []s:tring) { },
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

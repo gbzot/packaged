@@ -31,4 +31,5 @@ func checkConfigExists(cmd *cobra.Command, args []string) error {
 
 	fmt.Fprintf(cmd.OutOrStdout(), "Config file found: %s\n", path)
 	return nil
+
 }
