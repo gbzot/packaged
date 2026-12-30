@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
+	"k8s.io/apimachinery/pkg/util/naming"
 )
 
 const (
@@ -77,8 +79,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		envLine = fmt.Sprintf("Environment=\"KUBECONFIG=%s\"\n", kubeconfig)
 	}
 
-
-servicePath := filepath.Join(systemdSystemDir, "packaged.service")
+	servicePath := filepath.Join(systemdSystemDir, "packaged.service")
 	serviceContent := fmt.Sprintf(`[Unit]
 Description=Packaged Kubernetes container package sync
 After=network-online.target
